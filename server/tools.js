@@ -1,10 +1,13 @@
 import { z } from 'zod';
+import { registerCommentTools } from './comment-tools.js';
 
 function toolResult(data) {
   return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
 }
 
 export function registerTools(server, bridge) {
+
+  registerCommentTools(server, bridge);
 
   // ============================
   // Tier 1: High-Level
@@ -41,7 +44,7 @@ export function registerTools(server, bridge) {
 
   server.registerTool('get_editor_info', {
     title: 'Get Editor Info',
-    description: 'Get editor type, document name, and page count from the connected Figma file',
+    description: 'Get editor type, document name, page count, and file key (when available) from the connected Figma file',
     inputSchema: z.object({})
   }, async () => {
     const result = await bridge.send('getEditorInfo');

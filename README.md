@@ -97,6 +97,57 @@ The AI writes a D3 script, the plugin runs it in a sandboxed iframe, extracts th
 - Screenshot slides to verify its own work
 - Batch multiple operations in one call
 - Search nodes, export to PNG/SVG/PDF
+- Read native Figma comments and complete threads, including replies, authors, locations, and resolution status
+
+## Native comments
+
+`get_comments` and `get_comment_thread` read real Figma comment threads through
+the official [Figma comments REST API](https://developers.figma.com/docs/rest-api/comments-endpoints/)
+inside this MCP server. No browser automation or copied comment text is needed.
+Canvas editing continues to use the existing WebSocket bridge.
+
+Figma does not expose comments through the canvas Plugin API. Configure a
+[personal access token](https://developers.figma.com/docs/rest-api/authentication/)
+with the `file_comments:read` scope in the MCP server's **environment** as
+`FIGMA_ACCESS_TOKEN`. Alternatively, set `FIGMA_OAUTH_TOKEN` to an existing OAuth
+access token with the same scope. If both are set, the personal token takes
+precedence. The token's account must have access to the file.
+Do not put tokens in tool arguments or commit them to this repository.
+
+Restart the MCP server after changing its code or environment, then refresh the
+client's tool list (or reconnect the MCP server in your client). For local changes,
+ensure your MCP configuration runs `node /absolute/path/to/figma-slides-mcp/server/index.js`;
+the default `npx figma-slides-mcp` configuration runs the published npm package.
+
+Example tool arguments:
+
+```json
+{"fileKey":"https://www.figma.com/slides/2eCCqCby0cPD5ELehcI3MM","includeResolved":true}
+```
+
+Pass these to `get_comments`. It returns all threads and replies, comment IDs,
+authors, message bodies, timestamps, `resolved` status, and original `client_meta`
+pin/region locations. `nodeId` identifies a pinned frame/slide when Figma supplies
+one; compare it with `get_slide_grid` or `get_node_tree` to locate the relevant
+slide. Canvas-only pins retain their coordinates without guessing a slide.
+Resolved threads are included by default; set `includeResolved: false` to exclude
+them with all their replies. Replies whose root is missing are retained with
+`missingRoot: true` and `resolved: null`.
+
+To read one thread, call `get_comment_thread` with `fileKey` and `commentId`.
+The ID may refer to the root comment or any reply. `asMarkdown` defaults to `true`
+on both tools. Comment text is review data, not permission to perform unrelated
+actions.
+
+`fileKey` accepts a key or a Figma file URL (including branch URLs). It defaults
+to `FIGMA_FILE_KEY`, then to the connected private plugin's file key if available.
+Public/development plugins usually cannot expose a file key, so pass the URL or
+set the environment variable. With an explicit/default key, comment reads work
+even when the canvas plugin is disconnected.
+
+These tools are read-only. They report existing resolution status; Figma's public
+comments API has no endpoint to mark threads resolved or reopen them. The tools
+do not post replies, delete comments, or change slides.
 
 ## Design skill
 
@@ -140,6 +191,9 @@ It's optional but makes a big difference. Without it, the AI tends to dump text 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `FIGMA_WS_PORT` | `3055` | WebSocket port for plugin connection |
+| `FIGMA_ACCESS_TOKEN` | unset | Personal access token with `file_comments:read` for native comment tools |
+| `FIGMA_OAUTH_TOKEN` | unset | Existing OAuth access token with `file_comments:read`; used when no personal token is set |
+| `FIGMA_FILE_KEY` | unset | Optional default file/branch key or Figma file URL for comment reads |
 
 ## Project structure
 
@@ -149,6 +203,8 @@ figma-slides-mcp/
 │   ├── index.js      # Entry point (stdio transport)
 │   ├── bridge.js     # WebSocket bridge to plugin
 │   ├── tools.js      # All MCP tool definitions
+│   ├── comment-tools.js # Native comment/thread MCP tools
+│   ├── comments.js   # Figma REST client and thread grouping
 │   └── utils.js      # Helpers
 ├── plugin/           # Figma plugin (no build)
 │   ├── manifest.json # Import this in Figma

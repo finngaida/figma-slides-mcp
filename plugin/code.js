@@ -169,9 +169,13 @@ handlers.probeFigmaAPI = async function(params) {
 };
 
 handlers.getEditorInfo = async function() {
+  // Figma restricts fileKey to private plugins. Keep public/dev bridges usable.
+  var fileKey = null;
+  try { fileKey = figma.fileKey || null; } catch (e) { /* unavailable */ }
   return {
     editorType: figma.editorType,
     documentName: figma.root.name,
+    fileKey: fileKey,
     pageCount: figma.root.children.length
   };
 };
